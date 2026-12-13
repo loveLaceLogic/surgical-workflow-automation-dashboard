@@ -428,9 +428,20 @@
         return "ready";
     }
 
+    // Turns typed text into plain text, so the browser never runs it as code
+    function escapeHtml(value) {
+        if (typeof value !== "string") return value;
+        return value
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+    }
+
     async function loadOrders() {
         const response = await fetch(API_URL);
-        const orders = await response.json();
+        const orders = (await response.json()).map(order =>
+            Object.fromEntries(Object.entries(order).map(([key, value]) => [key, escapeHtml(value)])));
 
         document.getElementById("totalCases").textContent = orders.length;
         document.getElementById("pendingLabs").textContent =
