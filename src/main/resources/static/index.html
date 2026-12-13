@@ -422,7 +422,7 @@
     function badgeClass(outcome) {
         if (!outcome) return "ready";
         if (outcome.includes("COMPLETED")) return "completed";
-        if (outcome.includes("DELAYED")) return "delayed";
+        if (outcome.includes("DELAYED") || outcome === "CANCELLED") return "delayed";
         if (outcome.includes("URGENT")) return "urgent";
         if (outcome.includes("RECOVERY")) return "recovery";
         return "ready";

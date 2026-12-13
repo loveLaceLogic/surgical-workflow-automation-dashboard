@@ -21,6 +21,12 @@ public class LabOrderService {
     }
 
     public LabOrder saveOrder(LabOrder order) {
+        applyRules(order);
+        return repository.save(order);
+    }
+
+    // Used when a case is created AND when it is edited, so the two can't drift apart
+    private void applyRules(LabOrder order) {
         order.setOutcome(determineOutcome(order));
         order.setFollowUpTimeframe(determineFollowUpTimeframe(order));
         order.setFollowUpAvailability(determineFollowUpAvailability(order));
@@ -29,15 +35,32 @@ public class LabOrderService {
         order.setReadinessReason(determineReadinessReason(order));
         order.setEstimatedDurationMinutes(determineEstimatedDuration(order));
         order.setOperatingRoom(assignOperatingRoom(order));
-        return repository.save(order);
     }
 
     public void deleteOrder(Long id) {
         repository.deleteById(id);
     }
 
+    // Insurance is cleared only when it is verified or approved
+    private boolean isInsuranceCleared(LabOrder order) {
+        return "VERIFIED".equalsIgnoreCase(order.getInsuranceStatus())
+                || "APPROVED".equalsIgnoreCase(order.getInsuranceStatus());
+    }
+
     private String determineOutcome(LabOrder order) {
-        if ("DENIED".equalsIgnoreCase(order.getInsuranceStatus())) {
+        if ("CANCELLED".equalsIgnoreCase(order.getSurgicalStatus())) {
+            return "CANCELLED";
+        }
+
+        if ("DISCHARGED".equalsIgnoreCase(order.getSurgicalStatus())) {
+            return "COMPLETED";
+        }
+
+        if ("PACU".equalsIgnoreCase(order.getSurgicalStatus())) {
+            return "IN_RECOVERY";
+        }
+
+        if (!isInsuranceCleared(order)) {
             return "DELAYED_INSURANCE";
         }
 
@@ -49,34 +72,26 @@ public class LabOrderService {
             return "URGENT_CASE";
         }
 
-        if ("PACU".equalsIgnoreCase(order.getSurgicalStatus())) {
-            return "IN_RECOVERY";
-        }
-
-        if ("DISCHARGED".equalsIgnoreCase(order.getSurgicalStatus())) {
-            return "COMPLETED";
-        }
-
         return "READY_FOR_SURGERY";
     }
 
     private boolean determineReadiness(LabOrder order) {
-        return "VERIFIED".equalsIgnoreCase(order.getInsuranceStatus())
+        return isInsuranceCleared(order)
                 && "RESULTED".equalsIgnoreCase(order.getLabStatus())
                 && !"CANCELLED".equalsIgnoreCase(order.getSurgicalStatus());
     }
 
     private String determineReadinessReason(LabOrder order) {
-        if (!"VERIFIED".equalsIgnoreCase(order.getInsuranceStatus())) {
+        if ("CANCELLED".equalsIgnoreCase(order.getSurgicalStatus())) {
+            return "Case Cancelled";
+        }
+
+        if (!isInsuranceCleared(order)) {
             return "Insurance Hold";
         }
 
         if (!"RESULTED".equalsIgnoreCase(order.getLabStatus())) {
             return "Pending Labs";
-        }
-
-        if ("CANCELLED".equalsIgnoreCase(order.getSurgicalStatus())) {
-            return "Case Cancelled";
         }
 
         return "Ready For Surgery";
@@ -174,7 +189,7 @@ public class LabOrderService {
             return "Synthetic post-op template: Stay hydrated, follow soft-food instructions, and seek care for bleeding or breathing concerns.";
         }
 
-                return "Synthetic post-op template: Follow provider instructions and attend scheduled follow-up.";
+        return "Synthetic post-op template: Follow provider instructions and attend scheduled follow-up.";
     }
 
     public LabOrder updateOrder(Long id, LabOrder updatedOrder) {
@@ -193,72 +208,68 @@ public class LabOrderService {
         existingOrder.setPostOpScenario(updatedOrder.getPostOpScenario());
         existingOrder.setNotes(updatedOrder.getNotes());
 
-        existingOrder.setOutcome(determineOutcome(existingOrder));
-        existingOrder.setFollowUpTimeframe(determineFollowUpTimeframe(existingOrder));
-        existingOrder.setFollowUpAvailability(determineFollowUpAvailability(existingOrder));
-        existingOrder.setDischargeInstructions(generateDischargeInstructions(existingOrder));
-        existingOrder.setSurgeryReady(determineReadiness(existingOrder));
-        existingOrder.setReadinessReason(determineReadinessReason(existingOrder));
+        applyRules(existingOrder);
 
         return repository.save(existingOrder);
     }
+
     private Integer determineEstimatedDuration(LabOrder order) {
-    String procedure = order.getProcedureName();
+        String procedure = order.getProcedureName();
 
-    if (procedure == null) {
+        if (procedure == null) {
+            return 60;
+        }
+
+        if (procedure.equalsIgnoreCase("Cystoscopy")) {
+            return 30;
+        }
+
+        if (procedure.equalsIgnoreCase("Ureteroscopy")) {
+            return 60;
+        }
+
+        if (procedure.equalsIgnoreCase("TURP")) {
+            return 90;
+        }
+
+        if (procedure.equalsIgnoreCase("Hernia Repair")) {
+            return 120;
+        }
+
+        if (procedure.equalsIgnoreCase("Tonsillectomy")) {
+            return 60;
+        }
+
         return 60;
     }
 
-    if (procedure.equalsIgnoreCase("Cystoscopy")) {
-        return 30;
-    }
+    private String assignOperatingRoom(LabOrder order) {
+        String surgeon = order.getSurgeonName();
 
-    if (procedure.equalsIgnoreCase("Ureteroscopy")) {
-        return 60;
-    }
+        if (surgeon == null) {
+            return "OR Pending";
+        }
 
-    if (procedure.equalsIgnoreCase("TURP")) {
-        return 90;
-    }
+        if (surgeon.equalsIgnoreCase("Dr. Smith")) {
+            return "OR 1";
+        }
 
-    if (procedure.equalsIgnoreCase("Hernia Repair")) {
-        return 120;
-    }
+        if (surgeon.equalsIgnoreCase("Dr. Johnson")) {
+            return "OR 2";
+        }
 
-    if (procedure.equalsIgnoreCase("Tonsillectomy")) {
-        return 60;
-    }
+        if (surgeon.equalsIgnoreCase("Dr. Patel")) {
+            return "OR 3";
+        }
 
-    return 60;
-}
+        if (surgeon.equalsIgnoreCase("Dr. Nguyen")) {
+            return "OR 4";
+        }
 
-private String assignOperatingRoom(LabOrder order) {
-    String surgeon = order.getSurgeonName();
+        if (surgeon.equalsIgnoreCase("Dr. Carter")) {
+            return "OR 5";
+        }
 
-    if (surgeon == null) {
         return "OR Pending";
-    }
-
-    if (surgeon.equalsIgnoreCase("Dr. Smith")) {
-        return "OR 1";
-    }
-
-    if (surgeon.equalsIgnoreCase("Dr. Johnson")) {
-        return "OR 2";
-    }
-
-    if (surgeon.equalsIgnoreCase("Dr. Patel")) {
-        return "OR 3";
-    }
-
-    if (surgeon.equalsIgnoreCase("Dr. Nguyen")) {
-        return "OR 4";
-    }
-
-    if (surgeon.equalsIgnoreCase("Dr. Carter")) {
-        return "OR 5";
-    }
-
-    return "OR Pending";
     }
 }
